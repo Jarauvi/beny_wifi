@@ -120,7 +120,7 @@ class BenyWifiChargingModeSelect(CoordinatorEntity, SelectEntity):
             name=get_device_id(self.hass, self._serial, self._device_model),
             manufacturer="ZJ Beny",
             model=self._device_model,
-            serial_number=self._serial,
+            serial_number=str(self._serial) if self._serial is not None else None,
         )
 
 
@@ -201,5 +201,5 @@ class BenyWifiDlbModeSelect(CoordinatorEntity, SelectEntity):
             name=get_device_id(self.hass, self._serial, self._device_model),
             manufacturer="ZJ Beny",
             model=self._device_model,
-            serial_number=self._serial,
+            serial_number=str(self._serial) if self._serial is not None else None,
         )
