@@ -368,16 +368,19 @@ async def test_set_dlb_config_returns_without_coordinator():
 # --- Multi-device coordinator lookup ---
 
 
-def _multi_device_hass():
+def _multi_device_hass(with_card_flag: bool = False):
     """Create a hass mock with two integration entries for lookup tests."""
     hass = MagicMock()
     coord1, coord2 = MagicMock(), MagicMock()
     hass.data = {
         DOMAIN: {
-            "uid_1": {"coordinator": coord1},
-            "uid_2": {"coordinator": coord2},
+            "entry_1": {"coordinator": coord1},
+            "entry_2": {"coordinator": coord2},
         }
     }
+    if with_card_flag:
+        # The bundled card registers a non-entry flag in hass.data[DOMAIN].
+        hass.data[DOMAIN]["card_registered"] = True
     hass.services.has_service.return_value = False
 
     device_entry = MagicMock()
@@ -411,4 +414,55 @@ async def test_multi_device_lookup_resolves_coordinator_by_device():
         await registered["start_charging"](_make_call({}))
 
     coord2.async_toggle_charging.assert_awaited_once_with("Charger Two", "start")
+    coord1.async_toggle_charging.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_single_device_lookup_ignores_card_registration_flag():
+    """The card registration flag must not push the lookup into device mode.
+
+    Regression: hass.data[DOMAIN] holds a card_registered flag next to the
+    entry records, which made len(keys) > 1 and routed the lookup through the
+    device path — crashing with KeyError '<serial>' on single-charger setups.
+    """
+    hass = MagicMock()
+    coordinator = MagicMock()
+    coordinator.async_set_max_current = AsyncMock()
+    hass.data = {
+        DOMAIN: {
+            "card_registered": True,
+            "entry_1": {"coordinator": coordinator},
+        }
+    }
+    hass.services.has_service.return_value = False
+
+    device_entry, registry, async_get_entry = _device_registry_mocks()
+    hass.config_entries.async_get_entry = MagicMock(side_effect=async_get_entry)
+
+    with patch("custom_components.beny_wifi.services.dr.async_get", return_value=registry):
+        await async_setup_services(hass)
+        registered = {
+            call.args[1]: call.args[2]
+            for call in hass.services.async_register.call_args_list
+        }
+        await registered["set_max_current"](_make_call({"max_current": 16}))
+
+    coordinator.async_set_max_current.assert_awaited_once_with("Beny", 16)
+
+
+@pytest.mark.asyncio
+async def test_multi_device_lookup_returns_none_for_unknown_device():
+    """An unknown device id resolves to no coordinator instead of raising."""
+    hass, coord1, coord2, registry = _multi_device_hass()
+    registry.async_get.return_value = None
+    coord1.async_toggle_charging = AsyncMock()
+
+    with patch("custom_components.beny_wifi.services.dr.async_get", return_value=registry):
+        await async_setup_services(hass)
+        registered = {
+            call.args[1]: call.args[2]
+            for call in hass.services.async_register.call_args_list
+        }
+        await registered["start_charging"](_make_call({}))
+
     coord1.async_toggle_charging.assert_not_awaited()

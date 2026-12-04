@@ -195,18 +195,25 @@ def _get_device_name(hass: HomeAssistant, device_id: str):
     return device_entry.name if device_entry else None
 
 def _get_coordinator_from_device(hass: HomeAssistant, call: ServiceCall) -> BenyWifiUpdateCoordinator:
-    coordinators = list(hass.data[DOMAIN].keys())
-    if len(coordinators) == 1:
-        return hass.data[DOMAIN][coordinators[0]]
+    # hass.data[DOMAIN] also holds non-entry values (e.g. the card registration
+    # flag), so filter to actual entry records before counting/looking up.
+    entries = {
+        key: value
+        for key, value in hass.data[DOMAIN].items()
+        if isinstance(value, dict) and "coordinator" in value
+    }
+    if len(entries) == 1:
+        return next(iter(entries.values()))
 
     device_entry = dr.async_get(hass).async_get(
         call.data[ATTR_DEVICE_ID]
     )
-    config_entry_ids = device_entry.config_entries
+    if device_entry is None:
+        return {"coordinator": None}
     config_entry_id = next(
         (
             config_entry_id
-            for config_entry_id in config_entry_ids
+            for config_entry_id in device_entry.config_entries
             if cast(
                 ConfigEntry,
                 hass.config_entries.async_get_entry(config_entry_id),
@@ -215,5 +222,7 @@ def _get_coordinator_from_device(hass: HomeAssistant, call: ServiceCall) -> Beny
         ),
         None,
     )
-    config_entry_unique_id = hass.config_entries.async_get_entry(config_entry_id).unique_id
-    return hass.data[DOMAIN][config_entry_unique_id]
+    if config_entry_id is None:
+        return {"coordinator": None}
+    # hass.data[DOMAIN] is keyed by entry_id, not unique_id.
+    return entries.get(config_entry_id, {"coordinator": None})
