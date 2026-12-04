@@ -174,7 +174,7 @@
       "serial_length_invalid": "Sarjanumeron tulee olla 9 merkkiä pitkä",
       "no_response_timeout": "Laitteesta ei tullut vastausta. Tarkista sarjanumero ja PIN-koodi",
       "cannot_resolve_ip": "Laitteen IP-osoitetta ei voitu selvittää sarjanumeron perusteella. Voit kokeilla asettaa sen manuaalisesti",
-      "unsupported_ocpp_model": "Tämä laturi käyttää OCPP-/LAN-rajapintaa, eikä se ole tuettu paikallisen UDP-protokollan avulla toimivassa integraatiossa."
+      "unsupported_ocpp_model": "Tämä laturimalli käyttää OCPP-tiedonsiirtoa eikä ole yhteensopiva tämän integraation paikallisen UDP-protokollan kanssa."
     },
     "step": {
       "user": {

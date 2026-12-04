@@ -1,5 +1,9 @@
 """Initialize integration."""
+import json
 import logging
+from pathlib import Path
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryNotReady
@@ -38,9 +42,38 @@ from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
 
+CARD_DIR = Path(__file__).parent / "card"
+_CARD_REGISTERED = "card_registered"
+
+
+async def _async_register_card(hass: HomeAssistant) -> None:
+    """Serve the bundled Lovelace card so it deploys with the integration."""
+    if hass.data.setdefault(DOMAIN, {}).get(_CARD_REGISTERED):
+        return
+    hass.data[DOMAIN][_CARD_REGISTERED] = True
+    version = json.loads((CARD_DIR.parent / "manifest.json").read_text())["version"]
+    await hass.http.async_register_static_paths(
+        [
+            StaticPathConfig(
+                f"/{DOMAIN}/beny-wifi-card.js",
+                str(CARD_DIR / "beny-wifi-card.js"),
+                cache_headers=False,
+            ),
+            StaticPathConfig(
+                f"/{DOMAIN}/charger.svg",
+                str(CARD_DIR / "charger.svg"),
+                cache_headers=False,
+            ),
+        ]
+    )
+    # Version query busts the browser cache when a release updates the card.
+    add_extra_js_url(hass, f"/{DOMAIN}/beny-wifi-card.js?v={version}")
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up Beny Wifi from a config entry."""
     _LOGGER.info("Setting up Beny WiFi integration")
+    await _async_register_card(hass)
     
     # Workaround to set existing unique id as the serial
     serial = get_config_parameter(entry, SECTION_DEVICE, SERIAL) or get_config_parameter(entry, SECTION_DEVICE, CONF_SERIAL)

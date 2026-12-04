@@ -1,0 +1,5 @@
+# Test dependencies for the beny_wifi integration test suite.
+homeassistant==2026.12.0
+pytest==9.2.0
+pytest-asyncio==1.5.0
+pytest-cov==7.1.0

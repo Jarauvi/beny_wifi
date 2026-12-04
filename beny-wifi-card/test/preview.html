@@ -1,0 +1,87 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      body { margin: 0; background: #f2f2f2; font-family: sans-serif; }
+      #wrap { width: 460px; margin: 10px; }
+    </style>
+  </head>
+  <body>
+    <div id="wrap"></div>
+    <script type="module">
+      import "../dist/beny-wifi-card.js";
+
+      const hass = {
+        language: "fi",
+        // Mirrors the integration's translations/fi.json so screenshots show
+        // what a real HA instance renders via hass.localize.
+        localize(key) {
+          const fi = {
+            "component.beny_wifi.entity.sensor.charger_state.state.abnormal": "vika",
+            "component.beny_wifi.entity.sensor.charger_state.state.unplugged": "ei kytketty",
+            "component.beny_wifi.entity.sensor.charger_state.state.standby": "valmiustila",
+            "component.beny_wifi.entity.sensor.charger_state.state.starting": "aloittaa",
+            "component.beny_wifi.entity.sensor.charger_state.state.unknown": "tuntematon",
+            "component.beny_wifi.entity.sensor.charger_state.state.waiting": "odottaa",
+            "component.beny_wifi.entity.sensor.charger_state.state.charging": "lataa",
+            "component.beny_wifi.entity.select.charging_mode.state.plug_and_play": "Plug and Play",
+            "component.beny_wifi.entity.select.charging_mode.state.app_control": "Sovellusohjaus",
+            "component.beny_wifi.entity.select.charging_mode.state.rfid_control": "RFID-ohjaus",
+            "component.beny_wifi.entity.select.dlb_mode.state.pure_pv": "Pelkkä aurinkosähkö",
+            "component.beny_wifi.entity.select.dlb_mode.state.hybrid": "Hybridi",
+            "component.beny_wifi.entity.select.dlb_mode.state.full_speed": "Täysi teho",
+            "component.beny_wifi.entity.select.dlb_mode.state.dlb_box": "DLB-laite",
+          };
+          return fi[key];
+        },
+        devices: {
+          d1: { id: "d1", name: "Beny BCP-AT1N-L", name_by_user: "Autolaturi" },
+        },
+        entities: {
+          "sensor.b_charger_state": { platform: "beny_wifi", device_id: "d1", translation_key: "charger_state" },
+          "sensor.b_power": { platform: "beny_wifi", device_id: "d1", translation_key: "power" },
+          "sensor.b_max_current": { platform: "beny_wifi", device_id: "d1", translation_key: "max_current" },
+          "number.b_max_current_control": { platform: "beny_wifi", device_id: "d1", translation_key: "max_current_control" },
+          "sensor.b_total_kwh": { platform: "beny_wifi", device_id: "d1", translation_key: "total_kwh" },
+          "sensor.b_timer_start": { platform: "beny_wifi", device_id: "d1", translation_key: "timer_start" },
+          "sensor.b_timer_end": { platform: "beny_wifi", device_id: "d1", translation_key: "timer_end" },
+          "select.b_charging_mode": { platform: "beny_wifi", device_id: "d1", translation_key: "charging_mode" },
+          "select.b_dlb_mode": { platform: "beny_wifi", device_id: "d1", translation_key: "dlb_mode" },
+          "binary_sensor.b_emergency_stop": { platform: "beny_wifi", device_id: "d1", translation_key: "emergency_stop_fault" },
+          "binary_sensor.b_leakage": { platform: "beny_wifi", device_id: "d1", translation_key: "leakage_fault" },
+        },
+        states: {
+          "sensor.b_charger_state": { state: "standby" },
+          "sensor.b_power": { state: "0.00" },
+          "sensor.b_max_current": { state: "16" },
+          "number.b_max_current_control": { state: "16", attributes: { min: 6, max: 15, step: 1 } },
+          "sensor.b_total_kwh": { state: "123.4" },
+          "sensor.b_timer_start": { state: "2026-11-27 05:30:00+00:00" },
+          "sensor.b_timer_end": { state: "2026-11-27 07:15:00+00:00" },
+          "select.b_charging_mode": { state: "app_control", attributes: { options: ["plug_and_play", "app_control", "rfid_control"] } },
+          "select.b_dlb_mode": { state: "hybrid", attributes: { options: ["pure_pv", "hybrid", "full_speed", "dlb_box"] } },
+          "binary_sensor.b_emergency_stop": { state: "off" },
+          "binary_sensor.b_leakage": { state: "off" },
+        },
+        callService: (domain, service, data) => console.log("CALL", domain, service, JSON.stringify(data)),
+      };
+
+      const card = document.createElement("beny-wifi-card");
+      card.hass = hass;
+      card.setConfig({ device: "d1" });
+      document.getElementById("wrap").appendChild(card);
+      window.__cardReady = true;
+      // Screenshot testing: #dialog-timer / #dialog-mode / #dialog-current
+      // auto-opens the corresponding dialog after the card has rendered.
+      const hash = location.hash;
+      if (hash.startsWith("#dialog-")) {
+        setTimeout(() => card._openDialog(hash.slice(8)), 100);
+      } else if (hash.startsWith("#state-")) {
+        // e.g. #state-charging / #state-waiting / #state-unplugged / #state-abnormal / #state-idle
+        hass.states["sensor.b_charger_state"].state = hash.slice(7);
+        card.hass = { ...hass };
+      }
+    </script>
+  </body>
+</html>

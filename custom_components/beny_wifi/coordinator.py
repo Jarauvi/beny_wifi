@@ -3,8 +3,8 @@ import asyncio
 from datetime import timedelta
 import logging
 import socket
-from typing import Any
 import time
+from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
@@ -24,11 +24,10 @@ from .const import (
     DLB_MODE,
     DOMAIN,
     REQUEST_TYPE,
-    SERIAL,
     SECTION_DEVICE,
     SECTION_DLB,
     get_config_parameter,
-    get_entity_state_by_key
+    get_entity_state_by_key,
 )
 from .conversions import convert_schedule, convert_timer, get_hex
 
@@ -76,6 +75,12 @@ _LIVE_CACHE_MISS_THRESHOLD = 3
 HYBRID_CURRENT_MIN = 1
 HYBRID_CURRENT_MAX = 98
 
+# The charger does not answer a request that arrives within a few milliseconds
+# of its previous reply (observed on BCP-AT2N-L fw 1.31), which cost one full
+# 8 s timeout on almost every poll cycle. A quiet period after each received
+# reply before the next request is sent keeps first-attempt timeouts at zero.
+UDP_INTER_EXCHANGE_GAP = 0.3  # seconds
+
 
 class BenyWifiUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Beny Wifi update coordinator.
@@ -117,6 +122,10 @@ class BenyWifiUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # Shared mutex: only one UDP conversation may be in flight at a time.
         # BenyWifiLiveCoordinator receives a reference to this lock in __init__.
         self._udp_lock: asyncio.Lock = asyncio.Lock()
+
+        # Monotonic timestamp of the charger's last UDP reply (0 = none yet).
+        # Used to enforce UDP_INTER_EXCHANGE_GAP before the next request.
+        self._last_udp_reply = 0.0
 
         # Derive the stale threshold from the live poll interval so that
         # DLB fields always go unavailable after ~3 minutes of missing data.
@@ -192,7 +201,7 @@ class BenyWifiUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if value is None:
             self._stale_counts[field] = self._stale_counts.get(field, 0) + 1
             if self._stale_counts[field] == self.STALE_THRESHOLD:
-                _LOGGER.warning(  # noqa: G004
+                _LOGGER.warning(
                     f"Field '{field}' has been unavailable for {self.STALE_THRESHOLD} "
                     f"consecutive polls — marking as stale"
                 )
@@ -224,7 +233,7 @@ class BenyWifiUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         persisted = self.config_entry.options.get("dlb_config", {})
         if persisted:
-            _LOGGER.info(  # noqa: G004
+            _LOGGER.info(
                 f"DLB config loaded from persisted options: "
                 f"extreme={self._dlb_config['extreme']:#04x} "
                 f"dlb_mode={self._dlb_config['dlb_mode']:#04x} "
@@ -338,6 +347,17 @@ class BenyWifiUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
             if data['message_type'] == "SERVER_MESSAGE.ACCESS_DENIED":
                 raise UpdateFailed("Device denied request. Please reconfigure integration if your pin has changed")
+
+            if "state" not in data:
+                # The charger answered with a packet this integration cannot map to
+                # a values structure (unknown message type). Log the raw packet so
+                # it can be reported and reverse-engineered.
+                _LOGGER.warning(
+                    "Charger sent an unrecognized data packet (message_type=%s): %s",
+                    data.get("message_type"),
+                    response_str,
+                )
+                raise UpdateFailed("Error fetching data: charger sent an unrecognized data packet")
 
             data = normalize_timer_fields(data)
 
@@ -484,8 +504,23 @@ class BenyWifiUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER.error(f"Failed to fetch data: {err}")
             raise UpdateFailed(f"Error fetching data: {err}")
 
+    def _respect_inter_exchange_gap(self) -> None:
+        """Block until the quiet period since the charger's last reply has passed.
+
+        Called from the executor thread while _udp_lock is held, so a plain
+        time.sleep cannot overlap with another exchange.
+        """
+        elapsed = time.monotonic() - self._last_udp_reply
+        if self._last_udp_reply and elapsed < UDP_INTER_EXCHANGE_GAP:
+            time.sleep(UDP_INTER_EXCHANGE_GAP - elapsed)
+
+    def _note_udp_reply(self) -> None:
+        """Record the time of a received reply so the next send can be paced."""
+        self._last_udp_reply = time.monotonic()
+
     def _send_udp_request(self, request, retries=2, timeout=8):
         """Send UDP request synchronously in a separate thread, with retries."""
+        self._respect_inter_exchange_gap()
         for attempt in range(retries):
             sock = None
             try:
@@ -494,8 +529,9 @@ class BenyWifiUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 sock.sendto(request, (self.ip_address, self.port))
 
                 response, addr = sock.recvfrom(1024)
+                self._note_udp_reply()
                 return response
-            except socket.timeout:
+            except TimeoutError:
                 _LOGGER.warning(
                     f"UDP request timed out (attempt {attempt + 1}/{retries}). Retrying..."
                 )
@@ -818,7 +854,12 @@ class BenyWifiUpdateCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         # including the anti_overload byte which the user may have set via the Z-Box app.
         try:
             ack = read_message(response.decode("ascii"))
-            if ack and ack.get("message_type") == str(SERVER_MESSAGE.SEND_DLB_CONFIG):
+            # read_message overwrites message_type with the int type byte from
+            # the fixed header (0x6b = 107), so compare against that value.
+            if ack and ack.get("message_type") in (
+                str(SERVER_MESSAGE.SEND_DLB_CONFIG),
+                0x6B,
+            ):
                 if "dlb_enabled" in ack:
                     cfg["dlb_enabled"] = ack["dlb_enabled"]
                 if "anti_overload" in ack:
@@ -1040,12 +1081,14 @@ class BenyWifiLiveCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         """
         sock = None
         try:
+            self._main._respect_inter_exchange_gap()
             sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             sock.settimeout(3)
             sock.sendto(request, (self.ip_address, self.port))
             response, _ = sock.recvfrom(1024)
+            self._main._note_udp_reply()
             return response
-        except socket.timeout:
+        except TimeoutError:
             raise UpdateFailed("Live UDP request timed out")
         except Exception as err:
             raise UpdateFailed(f"Live UDP request failed: {err}")

@@ -1,0 +1,29 @@
+{
+  "name": "beny-wifi-card",
+  "version": "0.1.0",
+  "description": "Lovelace card for the Beny WiFi EV charger Home Assistant integration",
+  "type": "module",
+  "main": "dist/beny-wifi-card.js",
+  "scripts": {
+    "build": "rollup -c && npm run deploy",
+    "deploy": "cp dist/beny-wifi-card.js dist/beny-wifi-card.js.map src/charger.svg ../custom_components/beny_wifi/card/",
+    "watch": "rollup -c -w"
+  },
+  "keywords": [
+    "home-assistant",
+    "lovelace",
+    "custom-card",
+    "ev-charger",
+    "beny"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "lit": "^3.3.0"
+  },
+  "devDependencies": {
+    "@rollup/plugin-node-resolve": "^16.0.0",
+    "@rollup/plugin-terser": "^0.4.4",
+    "puppeteer-core": "^24.43.1",
+    "rollup": "^4.30.0"
+  }
+}

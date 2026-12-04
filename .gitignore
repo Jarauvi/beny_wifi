@@ -9,3 +9,6 @@ tests/old/*
 tools/*.pcap
 tools/*.json
 tools/__pycache__
+node_modules/
+dist/
+release_notes/

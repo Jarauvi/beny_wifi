@@ -583,8 +583,9 @@ def get_device_id(hass, serial, model):
     # returns device reference from device registry 
     from homeassistant.helpers import device_registry as dr
     dev_reg = dr.async_get(hass)
-    device = dev_reg.async_get_device(identifiers={(DOMAIN, serial)})
-    if device:
+    devices = dev_reg.async_get_devices(identifiers={(DOMAIN, serial)})
+    if devices:
+        device = devices[0]
         return device.name_by_user or device.name or f"Beny {model}"
     else:
         return f"Beny {model}"

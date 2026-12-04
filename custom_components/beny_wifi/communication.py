@@ -58,6 +58,8 @@ def read_message(data, msg_type:str | None = None) -> dict:  # noqa: C901
     if not msg_type:
         # try to find out message type automatically
         msg_type = get_message_type(data)
+        if msg_type is None:
+            _LOGGER.debug("Unrecognized message type in packet: %s", data)
 
     msg = {"message_type": str(msg_type)}
 
@@ -188,13 +190,15 @@ def read_message(data, msg_type:str | None = None) -> dict:  # noqa: C901
     # client sends command to start or stop the charging
     elif msg_type == CLIENT_MESSAGE.SEND_CHARGER_COMMAND:
         for param, pos in msg_type.value["structure"].items():
-            msg[param] =  CHARGER_COMMAND(int(data[pos], 16)).name
+            value = int(data[pos], 16)
+            msg[param] = CHARGER_COMMAND(value).name if param == "charger_command" else value
 
     # client sends data request
     # ("values" or "model" are known at the moment)
     elif msg_type == CLIENT_MESSAGE.REQUEST_DATA:
         for param, pos in msg_type.value["structure"].items():
-            msg[param] = REQUEST_TYPE(int(data[pos], 16)).name
+            value = int(data[pos], 16)
+            msg[param] = REQUEST_TYPE(value).name if param == "request_type" else value
 
     elif msg_type == CLIENT_MESSAGE.SET_TIMER:
         for param, pos in msg_type.value["structure"].items():

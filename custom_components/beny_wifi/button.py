@@ -83,6 +83,7 @@ class BenyWifiSendMaxCurrentButton(BenyWifiBaseButton):
     async def async_press(self) -> None:
         """Handle the button press - send current max_current value to device."""
         # Find entity from entity registry
+        number_entity_id = f"{self._serial}_max_current_control"
         number_state = get_entity_state_by_key(self.hass, self._config_entry, "max_current_control", "number")
         
         if number_state is None or number_state.state in ("unknown", "unavailable"):

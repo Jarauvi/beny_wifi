@@ -7,7 +7,6 @@ import voluptuous as vol
 from homeassistant.data_entry_flow import section
 from homeassistant import config_entries
 from homeassistant.core import callback
-from homeassistant.helpers.device_registry import async_get as async_get_device_registry
 
 from .communication import build_message, read_message
 from .const import (
@@ -51,7 +50,8 @@ _LOGGER = logging.getLogger(__name__)
 
 def is_unsupported_ocpp_model(model: str | None) -> bool:
     """Return True for charger models that use the OCPP/local-LAN protocol."""
-    return bool(str(model or "").upper().endswith("-P"))
+    normalized = str(model or "").upper()
+    return normalized.endswith("-P") or normalized.startswith("BCPP")
 
 
 class BenyWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -203,7 +203,29 @@ class BenyWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 if not pin_is_valid:
                     self._errors["base"] = "wrong_pin"
                 else:
-                    return self.async_update_reload_and_abort(self._get_reconfigure_entry(), data_updates=user_input)
+                    # data_updates merges only at the top level, so each section must be
+                    # merged here — the form has no serial/model/charger_type fields and
+                    # passing the raw form payload would drop them from the entry data.
+                    merged_data = {
+                        **existing_data,
+                        SECTION_CONNECTION: {
+                            **existing_data.get(SECTION_CONNECTION, {}),
+                            **user_input[SECTION_CONNECTION],
+                        },
+                        SECTION_DEVICE: {
+                            **existing_data.get(SECTION_DEVICE, {}),
+                            **user_input[SECTION_DEVICE],
+                        },
+                        SECTION_CURRENT_LIMITS: {
+                            **existing_data.get(SECTION_CURRENT_LIMITS, {}),
+                            **user_input.get(SECTION_CURRENT_LIMITS, {}),
+                        },
+                        SECTION_DLB: {
+                            **existing_data.get(SECTION_DLB, {}),
+                            **user_input[SECTION_DLB],
+                        },
+                    }
+                    return self.async_update_reload_and_abort(self._get_reconfigure_entry(), data_updates=merged_data)
 
         return self.async_show_form(
             step_id="reconfigure",
@@ -244,11 +266,6 @@ class BenyWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             errors=self._errors
         )        
 
-    async def _device_exists(self, serial_number: str) -> bool:
-        """Check if a device with the given serial number already exists."""
-        device_registry = async_get_device_registry(self.hass)
-        return any(device.serial_number == serial_number for device in device_registry.devices.values())
-
     async def _poll_devices(self, serial, pin, ip, port) -> dict | None:
         """Check is device andswers to broadcast."""
         def sync_socket_communication():
@@ -288,12 +305,14 @@ class BenyWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                             )
                             continue
 
-                        if data['message_type'] == "SERVER_MESSAGE.ACCESS_DENIED":
+                        # read_message stores the dispatch key as an int in
+                        # message_id; the ACCESS_DENIED packet carries 8 there.
+                        if data["message_id"] in ("SERVER_MESSAGE.ACCESS_DENIED", 8):
                             self._errors["base"] = "access_denied"
                             _LOGGER.exception("Device denied request. Please reconfigure integration if your pin has changed")  # noqa: G004, TRY401
                             return None
 
-                        dev_data['serial_number'] = data.get('serial', '12345678')
+                        dev_data['serial_number'] = str(data.get('serial', '12345678'))
                         dev_data['ip_address'] = data.get('ip', None)
                         if not port:
                             dev_data['port'] = data.get('port', None)
@@ -384,11 +403,11 @@ class BenyWifiConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     _LOGGER.warning(f"Direct unicast response from {ip} had invalid checksum")  # noqa: G004
                     return None
 
-                if data.get('message_type') == "SERVER_MESSAGE.ACCESS_DENIED":
+                if data.get("message_id") in ("SERVER_MESSAGE.ACCESS_DENIED", 8):
                     return None
 
                 return {
-                    "serial_number": data.get('serial', serial),
+                    "serial_number": str(data.get('serial', serial)),
                     "ip_address": ip,
                     "port": port,
                 }
