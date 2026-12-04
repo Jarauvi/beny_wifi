@@ -1,10 +1,6 @@
 custom_components/beny_wifi/__pycache__/*
-tests/*
-.pre-commit-config.yaml
-requirements.test.txt
-setup.cfg
-venv
 tests/__pycache__/*
+tests/old/*
 tests/old/*
 tools/*.pcap
 tools/*.json
