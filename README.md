@@ -5,7 +5,7 @@
 
 [![Home Assistant](https://img.shields.io/badge/home%20assistant-%2341BDF5.svg)](#)
 [![Tests](https://github.com/Jarauvi/beny_wifi/actions/workflows/test.yml/badge.svg)](https://github.com/Jarauvi/beny_wifi/actions/workflows/test.yml)
-![Coverage](https://raw.githubusercontent.com/Jarauvi/beny_wifi/coverage-badge/coverage.svg)
+![Coverage](coverage.svg?raw=true)
 ![Local polling](https://img.shields.io/badge/IOT_class-Local_polling-blue)
 ![License](https://img.shields.io/badge/License-GPL_3.0-green)
 ![Version](https://img.shields.io/github/manifest-json/v/Jarauvi/beny_wifi?filename=custom_components%2Fbeny_wifi%2Fmanifest.json&label=Version)

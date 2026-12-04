@@ -32,22 +32,14 @@ jobs:
         run: |
           python -m pytest tests -q --cov=custom_components/beny_wifi --cov-report=term-missing
 
-      - name: Generate coverage badge
+      - name: Update coverage badge on main
         if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
         run: |
-          pip install coverage-badge
-          coverage-badge -o coverage.svg
-
-      - name: Publish coverage badge to the coverage-badge branch
-        if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
-        run: |
-          mkdir badge
-          cp coverage.svg badge/
-          cd badge
-          git init -b coverage-badge
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add coverage.svg
-          git commit -m "Update coverage badge [skip ci]"
-          git remote add origin "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git"
-          git push -f origin coverage-badge
+          python tools/generate_coverage_badge.py coverage.svg
+          if ! git diff --quiet coverage.svg; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add coverage.svg
+            git commit -m "Update coverage badge [skip ci]"
+            git push
+          fi
