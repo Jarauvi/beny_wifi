@@ -158,8 +158,12 @@ def get_message_type(data: str) -> CLIENT_MESSAGE | SERVER_MESSAGE:
     if msg_int == 31:
         return SERVER_MESSAGE.SEND_VALUES_1P
         
-    # Additional status message type 36 added
-    if msg_int == 35 or msg_int == 36:
+    # The length byte doubles as a protocol version marker: the charger appends
+    # fields as firmware features are added. msg_int=34 (0x22) is the 3-phase
+    # values frame up to the 1.10 feature set (e.g. firmware 1.24); the 0x23/0x24
+    # frames from newer firmware (e.g. 1.34) only append trailing fields the
+    # SEND_VALUES_3P structure does not read.
+    if msg_int == 34 or msg_int == 35 or msg_int == 36:
         return SERVER_MESSAGE.SEND_VALUES_3P
     # SEND_DLB detection: both variants share message_type=7b.
     # The msg_id field encodes the msg_len byte, so the packet size is directly readable:

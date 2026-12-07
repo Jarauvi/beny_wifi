@@ -119,6 +119,25 @@ def test_read_message_values_3p():
     assert result["max_current"] == 16
 
 
+def test_read_message_values_3p_firmware_124():
+    # Real packet from a BCP-AT1N-L on firmware 1.24: 34-byte 3-phase values
+    # frame (msg id 0x22), idle charger on 3 phases.
+    frame = "55aa1000227000000000e500e400e5000001246a01000000000000001000000000ef"
+    result = read_message(frame)
+    assert result["message_id"] == 34
+    assert result["request_type"] == REQUEST_TYPE.VALUES.name
+    assert result["current1"] == 0
+    assert result["current2"] == 0
+    assert result["current3"] == 0
+    assert result["voltage1"] == 229
+    assert result["voltage2"] == 228
+    assert result["voltage3"] == 229
+    assert result["power"] == 0
+    assert result["total_kwh"] == 29.2
+    assert result["state"] == CHARGER_STATE.UNPLUGGED.name
+    assert result["max_current"] == 16
+
+
 def test_read_message_dlb_negative_grid():
     frame = _frame("55cc" + "7b" + "0011" + "7b" + "0000" + "0112" + "0000" + "0173" + "ff9d" + "00")
     result = read_message(frame)

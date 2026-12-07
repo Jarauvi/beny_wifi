@@ -115,6 +115,8 @@ def test_get_message_type_server_messages():
     assert get_message_type(_frame("55aa" + "10" + "0011" + "03" + "075BCD15" + "c0a80122" + "0d05" + "00")) == SERVER_MESSAGE.HANDSHAKE
     assert get_message_type(_frame("55aa" + "10" + "0020" + "04" + "0001" + "4243502d4154314e2d4c" + "00" * 11 + "011a" + "00")) == SERVER_MESSAGE.SEND_MODEL
     assert get_message_type(_frame("55cc" + "10" + "001f" + "70" + "00" * 19)) == SERVER_MESSAGE.SEND_VALUES_1P
+    # 0x22: 3-phase values frame on older firmware (e.g. 1.24)
+    assert get_message_type(_frame("55cc" + "10" + "0022" + "70" + "00" * 20)) == SERVER_MESSAGE.SEND_VALUES_3P
     assert get_message_type(_frame("55cc" + "10" + "0023" + "70" + "00" * 21)) == SERVER_MESSAGE.SEND_VALUES_3P
     assert get_message_type(_frame("55cc" + "10" + "0015" + "6e" + "00" * 14)) == SERVER_MESSAGE.SEND_STATUS
     assert get_message_type(_frame("55cc" + "7b" + "0011" + "7b" + "00" * 9)) == SERVER_MESSAGE.SEND_DLB
